@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import ThemeToggle from "./ThemeToggle";
 
 const TIP_PRESETS = [0, 15, 18, 20, 25];
 
@@ -64,8 +65,11 @@ export default function Home() {
   return (
     <div className="card">
       <header className="header">
-        <h1>Bill Splitter</h1>
-        <p>Enter the bill, pick a tip, and see what everyone owes.</p>
+        <div>
+          <h1>Bill Splitter</h1>
+          <p>Enter the bill, pick a tip, and see what everyone owes.</p>
+        </div>
+        <ThemeToggle />
       </header>
 
       <section className="section">
