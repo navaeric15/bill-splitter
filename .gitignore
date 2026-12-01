@@ -1,2 +1,6 @@
 node_modules
 .next
+.DS_Store
+
+# Supabase keys live here; never commit them (this repo is public)
+.env*.local

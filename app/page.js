@@ -1,17 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import ThemeToggle from "./ThemeToggle";
+import Link from "next/link";
+import { formatMoney } from "../lib/money";
+import { supabase, useSession, SETUP_MESSAGE } from "../lib/supabase";
 
 const TIP_PRESETS = [0, 15, 18, 20, 25];
 
 function toCents(value) {
   const n = parseFloat(value);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
-}
-
-function formatMoney(cents) {
-  return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 }
 
 // Split a total in cents evenly, handing leftover pennies to the first people
@@ -26,6 +24,9 @@ function splitEvenly(totalCents, count) {
 let nextId = 3;
 
 export default function Home() {
+  const { session } = useSession();
+  const [label, setLabel] = useState("");
+  const [saveState, setSaveState] = useState({ status: "idle", message: "" });
   const [subtotal, setSubtotal] = useState("");
   const [tax, setTax] = useState("");
   const [tipPercent, setTipPercent] = useState(18);
@@ -40,19 +41,54 @@ export default function Home() {
   const totalCents = subtotalCents + taxCents + tipCents;
   const shares = splitEvenly(totalCents, people.length);
 
+  // Any edit after saving means the next save is a new split.
+  function edited(setter) {
+    return (value) => {
+      setter(value);
+      if (saveState.status !== "idle") setSaveState({ status: "idle", message: "" });
+    };
+  }
+
+  async function saveSplit() {
+    if (!supabase) {
+      setSaveState({ status: "error", message: SETUP_MESSAGE });
+      return;
+    }
+    setSaveState({ status: "saving", message: "" });
+    const { error } = await supabase.from("splits").insert({
+      label: label.trim() || null,
+      subtotal_cents: subtotalCents,
+      tax_cents: taxCents,
+      tip_percent: Number(tipPercent) || 0,
+      tip_cents: tipCents,
+      total_cents: totalCents,
+      people: people.map((p, i) => ({
+        name: p.name.trim() || `Person ${i + 1}`,
+        share_cents: shares[i],
+      })),
+    });
+    setSaveState(
+      error
+        ? { status: "error", message: `Couldn't save: ${error.message}` }
+        : { status: "saved", message: "Saved to your history." }
+    );
+  }
+
   function addPerson() {
-    setPeople([...people, { id: nextId++, name: "" }]);
+    edited(setPeople)([...people, { id: nextId++, name: "" }]);
   }
 
   function removePerson(id) {
-    if (people.length > 1) setPeople(people.filter((p) => p.id !== id));
+    if (people.length > 1) edited(setPeople)(people.filter((p) => p.id !== id));
   }
 
   function renamePerson(id, name) {
-    setPeople(people.map((p) => (p.id === id ? { ...p, name } : p)));
+    edited(setPeople)(people.map((p) => (p.id === id ? { ...p, name } : p)));
   }
 
   function reset() {
+    setLabel("");
+    setSaveState({ status: "idle", message: "" });
     setSubtotal("");
     setTax("");
     setTipPercent(18);
@@ -69,11 +105,20 @@ export default function Home() {
           <h1>Bill Splitter</h1>
           <p>Enter the bill, pick a tip, and see what everyone owes.</p>
         </div>
-        <ThemeToggle />
       </header>
 
       <section className="section">
         <h2>The bill</h2>
+        <label className="field">
+          <span>What was it for? (optional)</span>
+          <input
+            type="text"
+            placeholder="e.g. Friday pizza"
+            maxLength={80}
+            value={label}
+            onChange={(e) => edited(setLabel)(e.target.value)}
+          />
+        </label>
         <div className="grid">
           <label className="field">
             <span>Subtotal</span>
@@ -86,7 +131,7 @@ export default function Home() {
                 step="0.01"
                 placeholder="0.00"
                 value={subtotal}
-                onChange={(e) => setSubtotal(e.target.value)}
+                onChange={(e) => edited(setSubtotal)(e.target.value)}
               />
             </div>
           </label>
@@ -101,7 +146,7 @@ export default function Home() {
                 step="0.01"
                 placeholder="0.00"
                 value={tax}
-                onChange={(e) => setTax(e.target.value)}
+                onChange={(e) => edited(setTax)(e.target.value)}
               />
             </div>
           </label>
@@ -115,7 +160,7 @@ export default function Home() {
                 key={p}
                 type="button"
                 className={`chip ${Number(tipPercent) === p ? "chip-active" : ""}`}
-                onClick={() => setTipPercent(p)}
+                onClick={() => edited(setTipPercent)(p)}
               >
                 {p}%
               </button>
@@ -127,7 +172,7 @@ export default function Home() {
                 step="1"
                 aria-label="Custom tip percent"
                 value={tipPercent}
-                onChange={(e) => setTipPercent(e.target.value)}
+                onChange={(e) => edited(setTipPercent)(e.target.value)}
               />
               <span>%</span>
             </div>
@@ -193,6 +238,33 @@ export default function Home() {
           </span>
         </div>
       </section>
+
+      <div className="save-area">
+        {session ? (
+          <button
+            type="button"
+            className="primary"
+            onClick={saveSplit}
+            disabled={totalCents === 0 || saveState.status === "saving" || saveState.status === "saved"}
+          >
+            {saveState.status === "saving"
+              ? "Saving…"
+              : saveState.status === "saved"
+                ? "Saved ✓"
+                : "Save to history"}
+          </button>
+        ) : (
+          <p className="notice">
+            <Link href="/login">Log in</Link> to save this split to your history.
+          </p>
+        )}
+        {saveState.message && (
+          <p className={`notice ${saveState.status === "error" ? "notice-error" : "notice-success"}`}>
+            {saveState.message}{" "}
+            {saveState.status === "saved" && <Link href="/history">View history →</Link>}
+          </p>
+        )}
+      </div>
 
       <button type="button" className="reset" onClick={reset}>
         Start over

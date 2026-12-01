@@ -1,4 +1,5 @@
 import "./globals.css";
+import Nav from "./Nav";
 
 export const metadata = {
   title: "Bill Splitter",
@@ -13,6 +14,7 @@ export default function RootLayout({ children }) {
       </head>
       <body>
         <div className="page">
+          <Nav />
           <main className="main">{children}</main>
           <footer className="footer">Made for MIS325, Washington State University.</footer>
         </div>
