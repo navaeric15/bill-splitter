@@ -1,0 +1,19 @@
+import "./globals.css";
+
+export const metadata = {
+  title: "Bill Splitter",
+  description: "Split a bill, tax, and tip between friends.",
+};
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en">
+      <body>
+        <div className="page">
+          <main className="main">{children}</main>
+          <footer className="footer">Made for MIS325, Washington State University.</footer>
+        </div>
+      </body>
+    </html>
+  );
+}

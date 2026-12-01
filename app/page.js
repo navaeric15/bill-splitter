@@ -1,0 +1,198 @@
+"use client";
+
+import { useState } from "react";
+
+const TIP_PRESETS = [0, 15, 18, 20, 25];
+
+function toCents(value) {
+  const n = parseFloat(value);
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+}
+
+function formatMoney(cents) {
+  return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+// Split a total in cents evenly, handing leftover pennies to the first people
+// so the shares always add up exactly to the total.
+function splitEvenly(totalCents, count) {
+  if (count <= 0) return [];
+  const base = Math.floor(totalCents / count);
+  const remainder = totalCents - base * count;
+  return Array.from({ length: count }, (_, i) => base + (i < remainder ? 1 : 0));
+}
+
+let nextId = 3;
+
+export default function Home() {
+  const [subtotal, setSubtotal] = useState("");
+  const [tax, setTax] = useState("");
+  const [tipPercent, setTipPercent] = useState(18);
+  const [people, setPeople] = useState([
+    { id: 1, name: "" },
+    { id: 2, name: "" },
+  ]);
+
+  const subtotalCents = toCents(subtotal);
+  const taxCents = toCents(tax);
+  const tipCents = Math.round((subtotalCents * (Number(tipPercent) || 0)) / 100);
+  const totalCents = subtotalCents + taxCents + tipCents;
+  const shares = splitEvenly(totalCents, people.length);
+
+  function addPerson() {
+    setPeople([...people, { id: nextId++, name: "" }]);
+  }
+
+  function removePerson(id) {
+    if (people.length > 1) setPeople(people.filter((p) => p.id !== id));
+  }
+
+  function renamePerson(id, name) {
+    setPeople(people.map((p) => (p.id === id ? { ...p, name } : p)));
+  }
+
+  function reset() {
+    setSubtotal("");
+    setTax("");
+    setTipPercent(18);
+    setPeople([
+      { id: nextId++, name: "" },
+      { id: nextId++, name: "" },
+    ]);
+  }
+
+  return (
+    <div className="card">
+      <header className="header">
+        <h1>Bill Splitter</h1>
+        <p>Enter the bill, pick a tip, and see what everyone owes.</p>
+      </header>
+
+      <section className="section">
+        <h2>The bill</h2>
+        <div className="grid">
+          <label className="field">
+            <span>Subtotal</span>
+            <div className="money-input">
+              <span>$</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                value={subtotal}
+                onChange={(e) => setSubtotal(e.target.value)}
+              />
+            </div>
+          </label>
+          <label className="field">
+            <span>Tax</span>
+            <div className="money-input">
+              <span>$</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                value={tax}
+                onChange={(e) => setTax(e.target.value)}
+              />
+            </div>
+          </label>
+        </div>
+
+        <div className="field">
+          <span>Tip (on subtotal)</span>
+          <div className="tip-row">
+            {TIP_PRESETS.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={`chip ${Number(tipPercent) === p ? "chip-active" : ""}`}
+                onClick={() => setTipPercent(p)}
+              >
+                {p}%
+              </button>
+            ))}
+            <div className="custom-tip">
+              <input
+                type="number"
+                min="0"
+                step="1"
+                aria-label="Custom tip percent"
+                value={tipPercent}
+                onChange={(e) => setTipPercent(e.target.value)}
+              />
+              <span>%</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h2>People ({people.length})</h2>
+          <button type="button" className="link-btn" onClick={addPerson}>
+            + Add person
+          </button>
+        </div>
+        <ul className="people">
+          {people.map((p, i) => (
+            <li key={p.id} className="person">
+              <input
+                type="text"
+                placeholder={`Person ${i + 1}`}
+                value={p.name}
+                onChange={(e) => renamePerson(p.id, e.target.value)}
+              />
+              <span className="share">{formatMoney(shares[i] ?? 0)}</span>
+              <button
+                type="button"
+                className="remove"
+                aria-label={`Remove ${p.name || `person ${i + 1}`}`}
+                onClick={() => removePerson(p.id)}
+                disabled={people.length === 1}
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="summary">
+        <div className="row">
+          <span>Subtotal</span>
+          <span>{formatMoney(subtotalCents)}</span>
+        </div>
+        <div className="row">
+          <span>Tax</span>
+          <span>{formatMoney(taxCents)}</span>
+        </div>
+        <div className="row">
+          <span>Tip ({Number(tipPercent) || 0}%)</span>
+          <span>{formatMoney(tipCents)}</span>
+        </div>
+        <div className="row total">
+          <span>Total</span>
+          <span>{formatMoney(totalCents)}</span>
+        </div>
+        <div className="row each">
+          <span>Each person pays</span>
+          <span>
+            {formatMoney(shares[0] ?? 0)}
+            {shares.length > 1 && shares[0] !== shares[shares.length - 1] && (
+              <small> (some pay 1¢ less)</small>
+            )}
+          </span>
+        </div>
+      </section>
+
+      <button type="button" className="reset" onClick={reset}>
+        Start over
+      </button>
+    </div>
+  );
+}
